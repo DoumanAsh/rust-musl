@@ -29,12 +29,19 @@ on:
 
 jobs:
   container:
-    name: "${{ github.event.repository.name }}:${{ inputs.rustc_version || 'stable' }}"
+    name: "${{ github.event.repository.name }}:${{ inputs.rustc_version || 'stable' }}-alpine${{matrix.alpine_version}}"
     if: github.event.pull_request.draft == false
     permissions:
       contents: read
       packages: write
       pull-requests: write
+    strategy:
+      fail-fast: true
+      matrix:
+        alpine_version:
+          - 3.23.8
+          - 3.24.4
+          - 3.25.0
     uses: DoumanAsh/douman-ci/.github/workflows/release-container.yaml@master
     secrets:
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -48,8 +55,6 @@ jobs:
         org.opencontainers.image.description=${{ github.event.repository.description }}
         org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
         org.opencontainers.image.revision=${{ github.sha }}
-      # Need dhi.io for hardened alpine image
-      dhi_login: true
       container_file: "Dockerfile"
       use_oci: true
       platform: "linux"
@@ -59,15 +64,21 @@ jobs:
       github_user: "doumanash"
       quay_user: "doumanash"
       quay_bot_suffix: "rust-musl-ci"
-      build_args: RUST_VERSION=${{ inputs.rustc_version || 'stable' }}
+      build_args: |
+        RUST_VERSION=${{ inputs.rustc_version || 'stable' }}
+        ALPINE_VERSION=${{ matrix.alpine_version }}
       post_build_script: |
-          VERSION=$(podman run --rm ${{ github.event.repository.name }} rustc --version | cut -d" " -f2)
-          echo "rustc_version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "- Rustc version: $VERSION" >> $GITHUB_STEP_SUMMARY
-          SHORT_VERSION=$(echo "$VERSION" | cut -d"." -f 1,2)
-          echo "rustc_short_version=$SHORT_VERSION" >> "$GITHUB_OUTPUT"
-          ALPINE_VERSION=$(podman run --rm ${{ github.event.repository.name }} cat /etc/os-release | grep VERSION_ID | cut -d"=" -f2 | tr -d '"' | cut -d"." -f 1,2)
-          echo "alpine_version=$ALPINE_VERSION" >> "$GITHUB_OUTPUT"
-          echo "- Alpine version: $ALPINE_VERSION" >> $GITHUB_STEP_SUMMARY
+        VERSION=$(podman run --rm ${{ github.event.repository.name }} rustc --version | cut -d" " -f2)
+        echo "rustc_version=$VERSION" >> "$GITHUB_OUTPUT"
+        echo "- Rustc version: $VERSION" >> $GITHUB_STEP_SUMMARY
+        SHORT_VERSION=$(echo "$VERSION" | cut -d"." -f 1,2)
+        echo "rustc_short_version=$SHORT_VERSION" >> "$GITHUB_OUTPUT"
+        ALPINE_VERSION=$(podman run --rm ${{ github.event.repository.name }} cat /etc/os-release | grep VERSION_ID | cut -d"=" -f2 | tr -d '"' | cut -d"." -f 1,2)
+        echo "alpine_version=$ALPINE_VERSION" >> "$GITHUB_OUTPUT"
+        echo "- Alpine version: $ALPINE_VERSION" >> $GITHUB_STEP_SUMMARY
 
-          echo "tags=latest $VERSION $SHORT_VERSION $VERSION-alpine$ALPINE_VERSION $SHORT_VERSION-alpine$ALPINE_VERSION" >> "$GITHUB_OUTPUT"
+        OUTPUT_TAGS="$VERSION-alpine$ALPINE_VERSION $SHORT_VERSION-alpine$ALPINE_VERSION"
+        if [ "$ALPINE_VERSION" = "3.25" ]; then
+          OUTPUT_TAGS="latest $VERSION $SHORT_VERSION $OUTPUT_TAGS"
+        fi
+        echo "tags=$OUTPUT_TAGS" >> "$GITHUB_OUTPUT"
