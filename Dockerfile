@@ -1,7 +1,17 @@
-FROM dhi.io/alpine-base:3.24-dev
+FROM alpine:latest as download
 
+ARG ALPINE_VERSION=3.25.0
+COPY get-alpine-minirootfs.sh get-alpine-minirootfs.sh
+RUN set -eux; \
+    apkArch="$(apk --print-arch)"; \
+    sh get-alpine-minirootfs.sh $ALPINE_VERSION $apkArch /tmp ;\
+    mkdir -p /rootfs/ ;\
+    tar -xzf /tmp/alpine-minirootfs-$ALPINE_VERSION-$apkArch.tar.gz -C /rootfs/
+
+FROM scratch
+COPY --from=download /rootfs/ /
 ARG RUST_VERSION=stable
-ARG CARGO_AUDITABLE=0.7.7
+ARG CARGO_AUDITABLE=0.7.8
 # ninja located in some retarded path /usr/lib/ninja-build/bin/ rather than standard bin directory so make sure adjust it
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo \
@@ -11,6 +21,10 @@ ENV RUSTUP_HOME=/usr/local/rustup \
     CMAKE_GENERATOR="Ninja"
 
 RUN set -eux; \
+    apk update ;\
+    apk info -r scanelf musl-utils ;\
+    apk upgrade --no-cache -a --prune ;\
+    apk cache --purge clean ;\
     apk add --no-cache musl-dev make git ca-certificates gcc g++ cmake lld ninja-build ;\
     apkArch="$(apk --print-arch)"; \
     case "$apkArch" in \
@@ -33,3 +47,5 @@ RUN set -eux; \
     rm /tmp/cargo-auditable-${rustArch}.tar.xz ;\
     chmod +x $CARGO_HOME/bin/cargo-auditable ;\
     find $RUSTUP_HOME -type f -executable -exec strip --strip-unneeded {} \; && find $RUSTUP_HOME -name *.so -exec strip --strip-unneeded {} \; && find $RUSTUP_HOME -name *.rlib -exec strip -d {} \; && find $RUSTUP_HOME -name *.a -exec strip -d {} \;
+
+CMD ["/bin/sh"]
