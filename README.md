@@ -8,7 +8,7 @@ Minimal container to build mostly pure Rust projects using `x86_64-unknown-linux
 
 ## Properties
 
-- `lld` is used as default linked via environment variable `RUSTFLAGS`. This will stop being necessary once default linker shifts to lld on musl targets
+- `mold` is used as default linked via environment variable `RUSTFLAGS`.
 - `musl-dev`, `make`, `git` and `g++` are installed to provide sufficient baseline for compiling C world dependencies
 - `rustup` and all installed binaries are stripped aggressively if necessary
 - `cmake` generally tool you need to build C/C++ dependencies

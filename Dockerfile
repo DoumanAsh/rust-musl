@@ -12,20 +12,20 @@ FROM scratch
 COPY --from=download /rootfs/ /
 ARG RUST_VERSION=stable
 ARG CARGO_AUDITABLE=0.7.8
+ARG MOLD_VERSION=3.1.0
 # ninja located in some retarded path /usr/lib/ninja-build/bin/ rather than standard bin directory so make sure adjust it
 ENV RUSTUP_HOME=/usr/local/rustup \
     CARGO_HOME=/usr/local/cargo \
     PATH=/usr/local/cargo/bin:/usr/lib/ninja-build/bin/:$PATH \
     RUST_VERSION=$RUST_VERSION \
-    RUSTFLAGS="-C link-arg=-fuse-ld=lld" \
+    RUSTFLAGS="-C link-arg=-fuse-ld=mold" \
     CMAKE_GENERATOR="Ninja"
 
 RUN set -eux; \
     apk update ;\
-    apk info -r scanelf musl-utils ;\
     apk upgrade --no-cache -a --prune ;\
     apk cache --purge clean ;\
-    apk add --no-cache musl-dev make git ca-certificates gcc g++ cmake lld ninja-build ;\
+    apk add --no-cache musl-dev make git ca-certificates gcc g++ cmake ninja-build ;\
     apkArch="$(apk --print-arch)"; \
     case "$apkArch" in \
         x86_64) rustArch='x86_64-unknown-linux-musl'; rustupSha256='1552169aba2836777136ccff7a381e95c17233b5d8250cd5e10ae3cb971bfcfc' ;; \
@@ -41,11 +41,16 @@ RUN set -eux; \
     ./rustup-init -y --no-modify-path --profile minimal --default-toolchain $RUST_VERSION --default-host ${rustArch}; \
     rm rustup-init; \
     rm /usr/local/cargo/env ;\
+    echo "## Install cargo-auditable $CARGO_AUDITABLE" ;\
     chmod -R a+w $RUSTUP_HOME $CARGO_HOME; \
     wget https://github.com/rust-secure-code/cargo-auditable/releases/download/v$CARGO_AUDITABLE/cargo-auditable-${rustArch}.tar.xz -O /tmp/cargo-auditable-${rustArch}.tar.xz ;\
     tar -xf /tmp/cargo-auditable-${rustArch}.tar.xz -C $CARGO_HOME/bin/ --strip-components=1 cargo-auditable-${rustArch}/cargo-auditable ;\
     rm /tmp/cargo-auditable-${rustArch}.tar.xz ;\
-    chmod +x $CARGO_HOME/bin/cargo-auditable ;\
+    echo "## Install mold $MOLD_VERSION" ;\
+    wget https://github.com/rui314/mold/releases/download/v$MOLD_VERSION/mold-$MOLD_VERSION-$apkArch-linux-musl.tar.gz -O /tmp/mold-${apkArch}.tar.gz ;\
+    tar -xf /tmp/mold-${apkArch}.tar.gz -C $CARGO_HOME --strip-components=1 mold-$MOLD_VERSION-${apkArch}-linux-musl/bin ;\
+    rm /tmp/mold-${apkArch}.tar.gz ;\
+    strip --strip-unneeded $CARGO_HOME/bin/mold ;\
     find $RUSTUP_HOME -type f -executable -exec strip --strip-unneeded {} \; && find $RUSTUP_HOME -name *.so -exec strip --strip-unneeded {} \; && find $RUSTUP_HOME -name *.rlib -exec strip -d {} \; && find $RUSTUP_HOME -name *.a -exec strip -d {} \;
 
 CMD ["/bin/sh"]
